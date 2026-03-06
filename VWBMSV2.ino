@@ -23,14 +23,18 @@
 #include "config.h"
 #include "SerialConsole.h"
 #include "Logger.h"
+#ifdef __arm__
 #include <ADC.h>  //https://github.com/pedvide/ADC
-#include <EEPROM.h>
 #include <FlexCAN.h>  //https://github.com/collin80/FlexCAN_Library
+#define CPU_REBOOT (_reboot_Teensyduino_());
+#else
+#include "CAN_Compatibility.h"
+#define CPU_REBOOT ESP.restart();
+#endif
+#include <EEPROM.h>
 #include <SPI.h>
 #include <Filters.h>  //https://github.com/JonHub/Filters
 #include "BMSUtil.h"
-
-#define CPU_REBOOT (_reboot_Teensyduino_());
 
 BMSModuleManager bms;
 SerialConsole console;
@@ -210,7 +214,9 @@ int CSVdebug = 0;
 int menuload = 0;
 int debugdigits = 2;  //amount of digits behind decimal for voltage reading
 
+#ifdef __arm__
 ADC* adc = new ADC();  // adc object
+#endif
 
 void loadSettings() {
   Logger::console("Resetting to factory defaults");
@@ -282,6 +288,9 @@ uint32_t lastUpdate;
 
 void setup() {
   delay(4000);  //just for easy debugging. It takes a few seconds for USB to come up properly on most OS's
+#ifndef __arm__
+  EEPROM.begin(4096);
+#endif
   pinMode(ACUR1, INPUT);
   pinMode(ACUR2, INPUT);
   pinMode(IN1, INPUT);
@@ -306,10 +315,12 @@ void setup() {
   digitalWrite(OUT8, LOW);
   pinMode(led, OUTPUT);
 
+#ifdef __arm__
   analogWriteFrequency(OUT5, pwmfreq);
   analogWriteFrequency(OUT6, pwmfreq);
   analogWriteFrequency(OUT7, pwmfreq);
   analogWriteFrequency(OUT8, pwmfreq);
+#endif
 
   Can0.begin(500000);
 
@@ -328,12 +339,13 @@ void setup() {
 
   //if using enable pins on a transceiver they need to be set on
 
-
+#ifdef __arm__
   adc->adc0->setAveraging(16);   // set number of averages
   adc->adc0->setResolution(16);  // set bits of resolution
   adc->adc0->setConversionSpeed(ADC_CONVERSION_SPEED::MED_SPEED);
   adc->adc0->setSamplingSpeed(ADC_SAMPLING_SPEED::MED_SPEED);
   adc->adc0->startContinuous(ACUR1);
+#endif
 
 
   SERIALCONSOLE.begin(115200);
@@ -342,6 +354,7 @@ void setup() {
 
   Serial2.begin(115200);
 
+#ifdef __arm__
   // Display reason the Teensy was last reset
   Serial.println();
   Serial.println("Reason for last Reset: ");
@@ -357,9 +370,11 @@ void setup() {
   if (RCM_SRS0 & RCM_SRS0_LOL) Serial.println("Loss of Lock in PLL Reset");
   if (RCM_SRS0 & RCM_SRS0_LVD) Serial.println("Low-voltage Detect Reset");
   Serial.println();
+#endif
   ///////////////////
 
 
+#ifdef __arm__
   // enable WDT
   noInterrupts();                  // don't allow interrupts while setting up WDOG
   WDOG_UNLOCK = WDOG_UNLOCK_SEQ1;  // unlock access to WDOG registers
@@ -371,6 +386,7 @@ void setup() {
   WDOG_PRESC = 0;
   WDOG_STCTRLH |= WDOG_STCTRLH_ALLOWUPDATE | WDOG_STCTRLH_WDOGEN | WDOG_STCTRLH_WAITEN | WDOG_STCTRLH_STOPEN | WDOG_STCTRLH_CLKSRC;
   interrupts();
+#endif
   /////////////////
   SERIALBMS.begin(115200);
   //SERIALBMS.begin(612500); //Tesla serial bus
@@ -430,10 +446,12 @@ void setup() {
   //RISING/HIGH/CHANGE/LOW/FALLING
   attachInterrupt(IN4, isrCP, CHANGE);  // attach BUTTON 1 interrupt handler [ pin# 7 ]
 
+#ifdef __arm__
   PMC_LVDSC1 = PMC_LVDSC1_LVDV(1);                     // enable hi v
   PMC_LVDSC2 = PMC_LVDSC2_LVWIE | PMC_LVDSC2_LVWV(3);  // 2.92-3.08v
   attachInterruptVector(IRQ_LOW_VOLTAGE, low_voltage_isr);
   NVIC_ENABLE_IRQ(IRQ_LOW_VOLTAGE);
+#endif
 
   cleartime = millis();
 }
@@ -1100,6 +1118,7 @@ void printbmsstat() {
 
 void getcurrent() {
   if (settings.cursens == Analoguedual || settings.cursens == Analoguesing) {
+#ifdef __arm__
     if (settings.cursens == Analoguedual) {
       if (currentact < settings.changecur && currentact > (settings.changecur * -1)) {
         sensor = 1;
@@ -1166,6 +1185,7 @@ void getcurrent() {
         SERIALCONSOLE.print("  ");
       }
     }
+#endif
   }
 
   if (settings.invertcur == 1) {
@@ -1423,6 +1443,7 @@ void contcon() {
 }
 
 void calcur() {
+#ifdef __arm__
   adc->adc0->startContinuous(ACUR1);
   sensor = 1;
   x = 0;
@@ -1451,6 +1472,7 @@ void calcur() {
   SERIALCONSOLE.print(settings.offset2);
   SERIALCONSOLE.print(" current offset 2 calibrated ");
   SERIALCONSOLE.println("  ");
+#endif
 }
 
 void VEcan()  //communication with Victron system over CAN
@@ -3282,10 +3304,12 @@ void sendbalancingtest() {
 }
 
 void resetwdog() {
+#ifdef __arm__
   noInterrupts();  //   No - reset WDT
   WDOG_REFRESH = 0xA602;
   WDOG_REFRESH = 0xB480;
   interrupts();
+#endif
 }
 
 void pwmcomms() {
@@ -3692,6 +3716,7 @@ void isrCP() {
   }
 }  // ******** end of isr CP ********
 
+#ifdef __arm__
 void low_voltage_isr(void) {
   EEPROM.update(1000, uint8_t(SOC));
 
@@ -3701,4 +3726,5 @@ void low_voltage_isr(void) {
   Serial.println();
   Serial.println("GoodBye");
 }
+#endif
 ////////END///////////

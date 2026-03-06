@@ -1,5 +1,5 @@
 #pragma once
-#include <FlexCAN.h>
+#include "CAN_Compatibility.h"
 
 class BMSModule
 {

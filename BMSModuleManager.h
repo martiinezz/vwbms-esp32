@@ -1,7 +1,7 @@
 #pragma once
 #include "config.h"
 #include "BMSModule.h"
-#include <FlexCAN.h>
+#include "CAN_Compatibility.h"
 
 class BMSModuleManager
 {
